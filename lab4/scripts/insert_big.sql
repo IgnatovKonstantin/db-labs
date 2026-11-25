@@ -81,7 +81,7 @@ INSERT INTO scheme_change (changed_at, previous_scheme, new_scheme, responsible)
 ('2026-05-15 10:00+03', 'Склад продавца', 'Склад маркетплейса', 'Иванов Иван Иванович');
 
 -- Запись об изменении / E18
-INSERT INTO scheme_change_record (offer_id, change_id) VALUES 
+INSERT INTO scheme_change_record (offer_id, change_id) VALUES
 (9, 1), (14, 1), (13, 2), (15, 2);
 
 -- Предложения цены / E6
@@ -239,7 +239,7 @@ INSERT INTO financial_operation (seller_id, performed_at, amount, note, type, re
 (3, '2026-10-19 10:00+03', -1090, 'Удержание за возврат футболки', 'Удержание', 'Система', 'Проведена'),
 (3, '2026-10-13 10:00+03', -500, 'Штраф за просрочку передачи худи', 'Штраф', 'Система', 'Проведена'),
 (3, '2026-10-24 10:00+03', 400, 'Компенсация по решению DSP-2026-40001', 'Компенсация', 'Смирнов Андрей Викторович', 'Проведена'),
-(1, '2026-10-18 12:00+03', -1692, 'Ошибочная повторная комиссия за клавиатуру', 'Комиссия', 'Система', 'Сторнирована'),
+(1, '2026-10-18 12:00+03', -1692, 'Ошибочная повторная комиссия за клавиатуру', 'Комиссия', 'Система', 'Проведена'),
 (1, '2026-10-19 12:00+03', 1692, 'Полное сторно повторной комиссии', 'Сторно', 'Бухгалтерия', 'Проведена'),
 (1, '2026-10-25 10:00+03', -10000, 'Частичная выплата начислений за октябрь', 'Выплата', 'Бухгалтерия', 'Проведена');
 
@@ -253,19 +253,19 @@ INSERT INTO commission_operation (operation_id, item_id) VALUES
 INSERT INTO logistic_operation (operation_id, shipment_id) VALUES
 (17, 1), (18, 2), (19, 3), (20, 4), (21, 5);
 
-INSERT INTO withholding_operation (operation_id, refund_id) VALUES 
+INSERT INTO withholding_operation (operation_id, refund_id) VALUES
 (22, 1), (23, 2);
 
-INSERT INTO penalty_operation (operation_id, assignment_id) VALUES 
+INSERT INTO penalty_operation (operation_id, assignment_id) VALUES
 (24, 4);
 
-INSERT INTO compensation_operation (operation_id, decision_number) VALUES 
+INSERT INTO compensation_operation (operation_id, decision_number) VALUES
 (25, 1);
 
-INSERT INTO reversal_operation (operation_id, origin_operation_id) VALUES 
+INSERT INTO reversal_operation (operation_id, origin_operation_id) VALUES
 (27, 26);
 
-INSERT INTO payout_operation (operation_id, contract_id) VALUES 
+INSERT INTO payout_operation (operation_id, contract_id) VALUES
 (28, 1);
 
 -- =========================================================================================
@@ -274,7 +274,7 @@ INSERT INTO payout_operation (operation_id, contract_id) VALUES
 
 -- Проверка числа записей
 SELECT 'seller' as table_name, COUNT(*) as row_count FROM seller
-UNION ALL SELECT 'seller_contract', COUNT(*) FROM seller_contract 
+UNION ALL SELECT 'seller_contract', COUNT(*) FROM seller_contract
 UNION ALL SELECT 'product', COUNT(*) FROM product
 UNION ALL SELECT 'seller_offer', COUNT(*) FROM seller_offer
 UNION ALL SELECT 'offer_price', COUNT(*) FROM offer_price
@@ -301,13 +301,13 @@ UNION ALL SELECT 'promotion_participation', COUNT(*) FROM promotion_participatio
 UNION ALL SELECT 'reversal_operation', COUNT(*) FROM reversal_operation;
 
 -- Проверка разницы между платежом и суммой поизиций
-SELECT 
-    o.order_number, 
+SELECT
+    o.order_number,
     p.amount AS payment_amount,
     SUM(ROUND(i.quantity * i.actual_price * (1 - i.discount_percent / 100), 2)) AS items_amount,
     p.amount - SUM(ROUND(i.quantity * i.actual_price * (1 - i.discount_percent / 100), 2)) AS difference
-FROM customer_order o 
+FROM customer_order o
 JOIN payment p ON p.order_id = o.order_id
 JOIN order_item i ON i.order_id = o.order_id
-GROUP BY o.order_number, p.amount 
+GROUP BY o.order_number, p.amount
 ORDER BY o.order_number;

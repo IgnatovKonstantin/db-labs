@@ -66,7 +66,7 @@ CREATE TYPE assignment_status_enum AS ENUM ('Создано', 'Передано'
 CREATE TYPE shipment_status_enum AS ENUM ('Принято', 'В пути', 'В сортировке', 'Доставлено', 'Возвращается');
 CREATE TYPE payment_status_enum AS ENUM ('Ожидается', 'Проведен', 'Отклонен', 'Возвращен');
 CREATE TYPE financial_operation_type_enum AS ENUM ('Продажа', 'Комиссия', 'Логистика', 'Штраф', 'Удержание', 'Компенсация', 'Выплата', 'Сторно');
-CREATE TYPE financial_operation_status_enum AS ENUM ('Проведена', 'Сторнирована');
+CREATE TYPE financial_operation_status_enum AS ENUM ('Подготовлена', 'Проведена');
 CREATE TYPE refund_reason_enum AS ENUM ('Брак', 'Не подошло', 'Не доставлено', 'Иное');
 CREATE TYPE product_condition_enum AS ENUM ('Новый', 'Б/У', 'Поврежден', 'Отсутствует');
 CREATE TYPE refund_status_enum AS ENUM ('Оформлен', 'В пути', 'Принят на складе', 'Обработан', 'Отклонен');
@@ -90,18 +90,18 @@ CREATE TABLE seller (
     registered_at timestamptz NOT NULL,
     status seller_status_enum NOT NULL,
 
-    CONSTRAINT seller_inn_check 
-        CHECK ((type = 'ООО' AND inn ~ '^[0-9]{10}$') 
+    CONSTRAINT seller_inn_check
+        CHECK ((type = 'ООО' AND inn ~ '^[0-9]{10}$')
         OR (type IN ('ИП', 'Самозанятый') AND inn ~ '^[0-9]{12}$'))
 );
 
 -- Договор продавца / E2
 CREATE TABLE seller_contract (
     contract_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    seller_id bigint NOT NULL REFERENCES seller(seller_id) 
+    seller_id bigint NOT NULL REFERENCES seller(seller_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
     contract_number varchar(50) NOT NULL UNIQUE,
-    concluded_at timestamptz NOT NULL, 
+    concluded_at timestamptz NOT NULL,
     starts_at timestamptz NOT NULL CHECK (starts_at >= concluded_at),
     ends_at timestamptz CHECK (ends_at IS NULL OR ends_at >= starts_at),
     terms text NOT NULL,
@@ -150,6 +150,7 @@ CREATE TABLE offer_price (
     currency varchar(3) NOT NULL,
     starts_at timestamptz NOT NULL,
     ends_at timestamptz CHECK (ends_at IS NULL OR ends_at >= starts_at),
+    -- ends_at timestamptz CHECK (ends_at IS NULL OR ends_at > starts_at),
     terms text
 );
 
@@ -164,7 +165,7 @@ CREATE TABLE promotion (
     terms text,
     status promotion_status_enum NOT NULL,
 
-    CONSTRAINT promotion_discount_required_check 
+    CONSTRAINT promotion_discount_required_check
         CHECK (type NOT IN ('Скидка на товар', 'Скидка на заказ')
         OR discount_percent IS NOT NULL)
 );
@@ -187,7 +188,7 @@ CREATE TABLE shipment (
     recipient varchar(200) NOT NULL,
     accepted_at timestamptz NOT NULL,
     delivered_at timestamptz CHECK (delivered_at IS NULL OR delivered_at >= accepted_at),
-    weight_kg numeric(10, 3) CHECK (weight_kg IS NULL OR weight_kg > 0), 
+    weight_kg numeric(10, 3) CHECK (weight_kg IS NULL OR weight_kg > 0),
     length_cm int CHECK (length_cm IS NULL OR length_cm > 0),
     width_cm int CHECK (width_cm IS NULL OR width_cm > 0),
     height_cm int CHECK (height_cm IS NULL OR height_cm > 0),
@@ -201,7 +202,7 @@ CREATE TABLE order_item (
     order_id bigint NOT NULL REFERENCES customer_order(order_id)
         ON DELETE CASCADE ON UPDATE CASCADE,
     offer_id bigint NOT NULL REFERENCES seller_offer(offer_id)
-        ON DELETE RESTRICT ON UPDATE CASCADE, 
+        ON DELETE RESTRICT ON UPDATE CASCADE,
     shipment_id bigint REFERENCES shipment(shipment_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
     item_number int NOT NULL CHECK (item_number > 0),
@@ -252,12 +253,18 @@ CREATE TABLE financial_operation (
     operation_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     seller_id bigint NOT NULL REFERENCES seller(seller_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
-    performed_at timestamptz NOT NULL,
+    performed_at timestamptz,
     amount numeric(10, 2) NOT NULL,
     note text,
     type financial_operation_type_enum NOT NULL,
     responsible varchar(100),
-    status financial_operation_status_enum NOT NULL
+    status financial_operation_status_enum NOT NULL,
+
+    CONSTRAINT financial_operation_status_check CHECK (
+        (status = 'Подготовлена' AND performed_at IS NULL)
+        OR
+        (status = 'Проведена' AND performed_at IS NOT NULL)
+    )
 );
 
 -- Возврат / E14
@@ -326,7 +333,7 @@ CREATE TABLE scheme_change_record (
 
 -- Продажа / E19
 CREATE TABLE sale_operation (
-    operation_id bigint PRIMARY KEY REFERENCES financial_operation(operation_id) 
+    operation_id bigint PRIMARY KEY REFERENCES financial_operation(operation_id)
         ON DELETE CASCADE ON UPDATE CASCADE,
     item_id bigint NOT NULL REFERENCES order_item(item_id)
         ON DELETE RESTRICT ON UPDATE CASCADE
@@ -366,7 +373,7 @@ CREATE TABLE withholding_operation (
 
 -- Компенсация / E24
 CREATE TABLE compensation_operation (
-    operation_id bigint PRIMARY KEY REFERENCES financial_operation(operation_id) 
+    operation_id bigint PRIMARY KEY REFERENCES financial_operation(operation_id)
         ON DELETE CASCADE ON UPDATE CASCADE,
     decision_number bigint NOT NULL REFERENCES dispute_decision(decision_number)
         ON DELETE RESTRICT ON UPDATE CASCADE
@@ -387,6 +394,6 @@ CREATE TABLE reversal_operation (
     origin_operation_id bigint NOT NULL UNIQUE REFERENCES financial_operation(operation_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
 
-    CONSTRAINT not_self_operation 
+    CONSTRAINT not_self_operation
         CHECK (origin_operation_id <> operation_id)
 );

@@ -47,9 +47,9 @@ SELECT
     ROUND(ms.total_revenue, 2) AS total_revenue,
     ROUND(ms.total_discount, 2) AS total_discount,
     ROUND(ms.avg_position_value, 2) AS avg_position_value,
-    ROUND(SUM(ms.total_revenue) OVER (PARTITION BY ms.seller_id, ms.scheme) * 100.0 / 
+    ROUND(SUM(ms.total_revenue) OVER (PARTITION BY ms.seller_id, ms.scheme) * 100.0 /
         NULLIF(SUM(ms.total_revenue) OVER (PARTITION BY ms.seller_id), 0), 2) AS scheme_share_pct,
-    ROUND(ms.total_revenue - 
+    ROUND(ms.total_revenue -
         LAG(ms.total_revenue) OVER (PARTITION BY ms.seller_id, ms.scheme ORDER BY ms.month), 2) AS revenue_change,
     ROUND(SUM(ms.total_revenue) OVER (PARTITION BY ms.seller_id, ms.scheme ORDER BY ms.month
         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), 2) AS cumulative_revenue,
@@ -107,7 +107,7 @@ WITH assignment_delay_rows AS (
     LEFT JOIN financial_operation rfo ON rfo.operation_id = ro.operation_id
         AND rfo.type = 'Сторно' AND rfo.status = 'Проведена'
     WHERE fo.type = 'Штраф'
-      AND (fo.status = 'Проведена' OR (fo.status = 'Сторнирована' AND rfo.operation_id IS NOT NULL))
+        AND fo.status = 'Проведена'
     GROUP BY fo.seller_id
 )
 SELECT

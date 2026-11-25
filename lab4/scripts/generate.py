@@ -387,15 +387,10 @@ class MarketplaceDBFiller:
                 'Вступило в силу')
             final_type = second_type
             final_at = second_decision_at
-        
+
         if final_type == 'В пользу продавца':
             self.create_operation(seller_id, 'Сторно', money(-operation_amount), final_at,
                 operation_id, 'Полное сторнирование оспариваемой операции по решению спора.')
-            self.cursor.execute('''
-                UPDATE financial_operation
-                SET status = 'Сторнирована'
-                WHERE operation_id = %s
-            ''', (operation_id,))
 
         elif final_type == 'Частичная компенсация':
             compensation_amount = money(abs(operation_amount) * Decimal('0.5'))
@@ -413,7 +408,7 @@ class MarketplaceDBFiller:
             seller = offer['seller_id']
             rules = offer['rules']
             deadline = entry['order']['when'] + timedelta(days=2)
-            
+
             if (entry['assignment_id'] and group['transfer'] <= self.as_of
                     and group['transfer'] > deadline and rules['penalty'] > 0):
                 penalty_operation_id = self.create_operation(
@@ -440,7 +435,7 @@ class MarketplaceDBFiller:
             self.create_operation(seller, 'Комиссия', -fee, delivered, entry['id'], 'Комиссия по тарифу договора.')
             if delivered + timedelta(days=1) <= self.as_of and self.random.random() < 0.04:
                 duplicate = self.create_operation(seller, 'Комиссия', -fee, delivered, entry['id'],
-                                                  'Ошибочное повторное начисление.', 'Сторнирована')
+                                                  'Ошибочное повторное начисление.')
                 self.create_operation(seller, 'Сторно', fee, delivered + timedelta(days=1), duplicate,
                                       'Полная отмена только ошибочной повторной комиссии.')
         for group in self.shipments:
@@ -450,7 +445,7 @@ class MarketplaceDBFiller:
             fee = offer['rules']['logistics']
             self.create_operation(offer['seller_id'], 'Логистика', -fee, group['delivered'],
                                   group['id'], 'Плата за доставленное отправление.')
-        
+
         for refund in self.refunds:
             seller = refund['item']['offer']['seller_id']
             withholding_operation_id = self.create_operation(
@@ -471,15 +466,35 @@ class MarketplaceDBFiller:
                 )
 
     def fill_payouts(self):
-        balances = self.rows('''SELECT seller_id, SUM(amount) AS balance FROM financial_operation
-            WHERE seller_id = ANY(%s) GROUP BY seller_id HAVING SUM(amount) > 0''', (list(self.sellers),))
+        balances = self.rows('''SELECT seller_id, SUM(amount) AS balance
+            FROM financial_operation
+            WHERE seller_id = ANY(%s) AND status = 'Проведена'
+            GROUP BY seller_id HAVING SUM(amount) > 0''', (list(self.sellers),))
+
         for row in balances:
-            contracts = [c for c in self.contracts[row['seller_id']] if c['starts_at'] <= self.as_of
-                         and (c['ends_at'] is None or self.as_of < c['ends_at']) and c['status'] == 'Действует']
+            contracts = [c for c in self.contracts[row['seller_id']]
+                        if c['starts_at'] <= self.as_of
+                        and (c['ends_at'] is None or self.as_of < c['ends_at'])
+                        and c['status'] == 'Действует']
+
             if not contracts:
                 raise ValueError(f"Нет действующего договора для выплаты продавцу {row['seller_id']}.")
-            self.create_operation(row['seller_id'], 'Выплата', -money(row['balance'] / 2), self.as_of,
-                                  contracts[-1]['contract_id'], 'Частичная выплата 50% положительного остатка.')
+
+            self.create_operation(
+                row['seller_id'], 'Выплата', -money(row['balance'] / 2),
+                self.as_of, contracts[-1]['contract_id'],
+                'Частичная выплата 50% положительного остатка.'
+            )
+
+            draft_amount = money(row['balance'] / 4)
+
+            if draft_amount > 0:
+                self.create_operation(
+                    row['seller_id'], 'Выплата', -draft_amount,
+                    None, contracts[-1]['contract_id'],
+                    'Подготовленная следующая выплата.',
+                    'Подготовлена'
+                )
 
     def check_totals(self):
         errors = self.rows('''SELECT o.order_number FROM customer_order o JOIN payment p USING(order_id)
@@ -536,7 +551,7 @@ if __name__ == '__main__':
     }
     filler = MarketplaceDBFiller(db_config)
     try:
-        filler.generate_all(num_orders=200) 
+        filler.generate_all(num_orders=200)
     except (psycopg2.Error, ValueError) as error:
         logging.error('Текущий запуск не сохранён: %s', error)
         raise SystemExit(1)
